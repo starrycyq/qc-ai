@@ -49,11 +49,11 @@ describe('useTheme', () => {
             spy.mockRestore();
         });
 
-        it('localStorage.getItem 正常时始终默认 light 主题', () => {
+        it('localStorage 存有 dark 时应用 dark 主题', () => {
             localStorage.setItem('ai-agent-theme', 'dark');
             localStorage.setItem('ai-agent-color', 'blue');
             const { result, unmount } = runComposable(() => useTheme());
-            expect(result.isDark.value).toBe(false);
+            expect(result.isDark.value).toBe(true);
             expect(result.currentColor.value).toBe('blue');
             unmount();
         });
