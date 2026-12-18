@@ -1,0 +1,46 @@
+{
+    "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+    "appId": "com.aiagent.desktop",
+    "productName": "QC",
+    "copyright": "MIT License",
+    "directories": {
+        "output": "release",
+        "buildResources": "public"
+    },
+    "files": [
+        "dist/**/*"
+    ],
+    "extraResources": [
+        { "from": "frontend/dist", "to": "frontend/dist" },
+        { "from": "public", "to": "public" }
+    ],
+    "asar": true,
+    "asarUnpack": [
+        "**/node_modules/sharp/**",
+        "**/node_modules/@img/**",
+        "**/*.node"
+    ],
+    "npmRebuild": true,
+    "icon": "public/icon.png",
+    "win": {
+        "target": "nsis",
+        "icon": "public/icon.ico"
+    },
+    "nsis": {
+        "oneClick": false,
+        "perMachine": false,
+        "allowToChangeInstallationDirectory": true,
+        "createDesktopShortcut": true,
+        "shortcutName": "QC"
+    },
+    "linux": {
+        "target": ["AppImage", "deb"],
+        "category": "Utility",
+        "icon": "public/icon.png"
+    },
+    "mac": {
+        "target": ["dmg"],
+        "category": "public.app-category.productivity",
+        "icon": "public/icon.icns"
+    }
+}

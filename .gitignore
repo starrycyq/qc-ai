@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.exe
+*.map
+
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Data (runtime)
+data/
+user-docs/
+
+# Temp / scratch
+.temp/
+
+# Logs
+logs/
+*.log
+
+# Output files
+output/
+temp/
+
+# Test outputs
+test_output.xlsx
+artificial-intelligence.pptx
+coverage/
+
+# Electron builder output
+release/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+nul
+
+# Lock files
+frontend/package-lock.json

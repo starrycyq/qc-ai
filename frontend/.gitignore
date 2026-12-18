@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.local
+.vite/
+src/auto-imports.d.ts
+src/components.d.ts
