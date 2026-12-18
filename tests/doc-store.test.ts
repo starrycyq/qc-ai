@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { execFileSync } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
 const py = promisify(execFile);
 
