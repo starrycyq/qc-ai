@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { execFile } from 'child_process';
+import { execFileSync } from 'child_process';
 import { promisify } from 'util';
 const py = promisify(execFile);
 
@@ -18,14 +18,14 @@ const llmAvailable = !!process.env.PPT_LLM_API_KEY ||
 const TEST_DOCX = path.join(TEMP, 'test-doc-store.docx');
 
 function makeTestDocx(): void {
-    // 用 python-docx 造测试文档
-    execFile('python', ['-c', `
+    // 用 python-docx 造测试文档（同步——CI 干净环境必须先造好再跑 store）
+    execFileSync('python', ['-c', `
 from docx import Document
 doc = Document()
 doc.add_heading('测试标题', level=1)
 doc.add_paragraph('测试正文内容')
 doc.save(r'${TEST_DOCX.replace(/\\/g, '\\\\')}')
-`], () => {});
+`]);
 }
 
 describe('doc-store > 版本化存储', () => {
