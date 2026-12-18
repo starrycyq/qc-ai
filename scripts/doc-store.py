@@ -55,7 +55,8 @@ def llm_config():
     if base and key:
         return base, key, model
     # 读 qc-ai 统一配置（server 进程里 chat agent 用的同一套）
-    cfg_path = os.path.join(r'E:\Projects\qc-ai', 'data', 'config.json')
+    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cfg_path = os.path.join(PROJECT_ROOT, 'data', 'config.json')
     if os.path.exists(cfg_path):
         try:
             cfg = json.load(open(cfg_path, encoding='utf-8'))
@@ -98,7 +99,8 @@ def call_llm(system_prompt, user_prompt):
     raise RuntimeError(f'LLM 重试耗尽: {last_err}')
 
 def memory_path():
-    return os.path.join(r'E:\Projects\qc-ai', 'data', 'task_memory.json')
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(project_root, 'data', 'task_memory.json')
 
 def register_in_memory(doc_id, name, description):
     """注册进长期记忆（MemoryAgent 的 file_registry）——跨会话可检索

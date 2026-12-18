@@ -40,15 +40,23 @@ async function llmCallPython(systemPrompt: string, userMessage: string): Promise
     fs.writeFileSync(payloadPath, JSON.stringify({
         system: systemPrompt,
         user: userMessage,
+        project_root: process.cwd(),
     }), 'utf-8');
     try {
         const { stdout } = await execFileAsync('python', ['-c', `
 import json, os, sys, time, urllib.request, urllib.error
 sys.stdout.reconfigure(encoding='utf-8')
 p = json.load(open(r'${payloadPath.replace(/\\/g, '\\\\')}', encoding='utf-8'))
-base = os.environ.get('PPT_LLM_BASE_URL') or json.load(open(r'E:\\Projects\\qc-ai\\data\\config.json', encoding='utf-8')).get('baseUrl', '')
-key = os.environ.get('PPT_LLM_API_KEY') or json.load(open(r'E:\\Projects\\qc-ai\\data\\config.json', encoding='utf-8')).get('apiKey', '')
-model = os.environ.get('PPT_LLM_MODEL') or json.load(open(r'E:\\Projects\\qc-ai\\data\\config.json', encoding='utf-8')).get('model', 'agnes-3.0-flash')
+base = os.environ.get('PPT_LLM_BASE_URL') or ''
+key = os.environ.get('PPT_LLM_API_KEY') or ''
+cfg_path = os.path.join(p.get('project_root') or os.getcwd(), 'data', 'config.json')
+if not (base and key) and os.path.exists(cfg_path):
+    cfg = json.load(open(cfg_path, encoding='utf-8'))
+    base = base or cfg.get('baseUrl', '')
+    key = key or cfg.get('apiKey', '')
+model = os.environ.get('PPT_LLM_MODEL') or ''
+if not model and os.path.exists(cfg_path):
+    model = json.load(open(cfg_path, encoding='utf-8')).get('model', 'agnes-3.0-flash')
 payload = json.dumps({'model': model, 'messages': [
     {'role': 'system', 'content': p['system']},
     {'role': 'user', 'content': p['user']},

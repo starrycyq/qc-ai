@@ -5,7 +5,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 const py = promisify(execFile);
 
-const TEMP = path.join(process.cwd(), '.temp');
+const TEMP = require('os').tmpdir();
 
 describe('template-engine > 留存文档契约', () => {
     test('loadTemplateContract：留存文档', async () => {
