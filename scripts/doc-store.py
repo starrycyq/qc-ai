@@ -1,10 +1,10 @@
 # 文档存储与版本管理（doc-store）
 # 三个不变量：原件只读 / 版本只追加 / LLM 永远知道自己在第几版
 # 用法：
-#   py -3.10 doc-store.py store <上传文件> [doc-id]      上传 → 原件 + v1 + 契约
-#   py -3.10 doc-store.py rewrite <doc-id> <简报文件>   状态感知改写 → 新版本
-#   py -3.10 doc-store.py rollback <doc-id> <版本号>    回滚（旧版内容成为新当前版）
-#   py -3.10 doc-store.py versions <doc-id>             查看版本链
+#   python doc-store.py store <上传文件> [doc-id]      上传 → 原件 + v1 + 契约
+#   python doc-store.py rewrite <doc-id> <简报文件>   状态感知改写 → 新版本
+#   python doc-store.py rollback <doc-id> <版本号>    回滚（旧版内容成为新当前版）
+#   python doc-store.py versions <doc-id>             查看版本链
 import sys, os, json, re, time, subprocess, urllib.request
 sys.stdout.reconfigure(encoding='utf-8')
 
@@ -23,16 +23,16 @@ def probe_contract(doc_path, out_json):
     """按扩展名分发探查：pptx/docx/xlsx/pdf"""
     ext = doc_path.lower().rsplit('.', 1)[-1]
     if ext == 'docx':
-        subprocess.run(['py', '-3.10', PROBE_DOCX, doc_path, out_json],
+        subprocess.run(['python', PROBE_DOCX, doc_path, out_json],
                        capture_output=True, check=True)
     elif ext == 'xlsx':
-        subprocess.run(['py', '-3.10', PROBE_XLSX, doc_path, out_json],
+        subprocess.run(['python', PROBE_XLSX, doc_path, out_json],
                        capture_output=True, check=True)
     elif ext == 'pdf':
-        subprocess.run(['py', '-3.10', PROBE_PDF, doc_path, out_json],
+        subprocess.run(['python', PROBE_PDF, doc_path, out_json],
                        capture_output=True, check=True)
     else:
-        subprocess.run(['py', '-3.10', PROBE_PPTX, doc_path, out_json],
+        subprocess.run(['python', PROBE_PPTX, doc_path, out_json],
                        capture_output=True, check=True)
     return json.load(open(out_json, encoding='utf-8'))
 
@@ -282,22 +282,22 @@ def cmd_rewrite(doc_id, brief_file, memory_ctx_file=None):
     with open(edits_json, 'w', encoding='utf-8') as f:
         json.dump(edits, f, ensure_ascii=False)
     if ext == 'docx':
-        r = subprocess.run(['py', '-3.10', BUILD_DOCX,
+        r = subprocess.run(['python', BUILD_DOCX,
             os.path.join(d, 'versions', f'v{cur_v}.{ext}'),
             edits_json, new_file, os.path.join(d, 'contract.json')],
             capture_output=True, text=True, encoding='utf-8')
     elif ext == 'xlsx':
-        r = subprocess.run(['py', '-3.10', BUILD_XLSX,
+        r = subprocess.run(['python', BUILD_XLSX,
             os.path.join(d, 'versions', f'v{cur_v}.{ext}'),
             edits_json, new_file, os.path.join(d, 'contract.json')],
             capture_output=True, text=True, encoding='utf-8')
     elif ext == 'pdf':
-        r = subprocess.run(['py', '-3.10', BUILD_PDF,
+        r = subprocess.run(['python', BUILD_PDF,
             os.path.join(d, 'versions', f'v{cur_v}.{ext}'),
             edits_json, new_file, os.path.join(d, 'contract.json')],
             capture_output=True, text=True, encoding='utf-8')
     else:
-        r = subprocess.run(['py', '-3.10', BUILD_PPTX, os.path.join(d, 'versions', f'v{cur_v}.{ext}'),
+        r = subprocess.run(['python', BUILD_PPTX, os.path.join(d, 'versions', f'v{cur_v}.{ext}'),
             edits_json, new_file, os.path.join(d, 'contract.json')],
             capture_output=True, text=True, encoding='utf-8')
     if r.returncode != 0:

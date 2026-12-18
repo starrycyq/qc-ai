@@ -15,7 +15,7 @@ const TEST_DOCX = path.join(TEMP, 'test-doc-store.docx');
 
 function makeTestDocx(): void {
     // 用 python-docx 造测试文档
-    execFile('py', ['-3.10', '-c', `
+    execFile('python', ['-c', `
 from docx import Document
 doc = Document()
 doc.add_heading('测试标题', level=1)
@@ -34,7 +34,7 @@ describe('doc-store > 版本化存储', () => {
     });
 
     test('store：留存原件 + v1 + 契约', async () => {
-        const { stdout } = await py('py', ['-3.10', DOC_STORE, 'store', TEST_DOCX, docId]);
+        const { stdout } = await py('python', [DOC_STORE, 'store', TEST_DOCX, docId]);
         expect(stdout).toContain('已留存');
         const meta = JSON.parse(fs.readFileSync(path.join(DOCS_DIR, docId, 'meta.json'), 'utf-8'));
         expect(meta.current_version).toBe(1);
@@ -49,7 +49,7 @@ describe('doc-store > 版本化存储', () => {
         const briefPath = path.join(TEMP, 'vitest-brief.txt');
         // 目标值唯一（避免重跑 no-op）
         fs.writeFileSync(briefPath, `把标题改成测试改写${Date.now()}`, 'utf-8');
-        const { stdout } = await py('py', ['-3.10', DOC_STORE, 'rewrite', docId, briefPath]);
+        const { stdout } = await py('python', [DOC_STORE, 'rewrite', docId, briefPath]);
         expect(stdout).toContain('已生成');
         const meta = JSON.parse(fs.readFileSync(path.join(DOCS_DIR, docId, 'meta.json'), 'utf-8'));
         expect(meta.current_version).toBeGreaterThanOrEqual(2);
@@ -60,7 +60,7 @@ describe('doc-store > 版本化存储', () => {
 
     test('rollback：旧版内容成为新当前版', async () => {
         const before = JSON.parse(fs.readFileSync(path.join(DOCS_DIR, docId, 'meta.json'), 'utf-8'));
-        const { stdout } = await py('py', ['-3.10', DOC_STORE, 'rollback', docId, '1']);
+        const { stdout } = await py('python', [DOC_STORE, 'rollback', docId, '1']);
         expect(stdout).toContain('已回滚');
         const meta = JSON.parse(fs.readFileSync(path.join(DOCS_DIR, docId, 'meta.json'), 'utf-8'));
         expect(meta.current_version).toBe(before.current_version + 1);
@@ -70,7 +70,7 @@ describe('doc-store > 版本化存储', () => {
     });
 
     test('versions：查看版本链', async () => {
-        const { stdout } = await py('py', ['-3.10', DOC_STORE, 'versions', docId]);
+        const { stdout } = await py('python', [DOC_STORE, 'versions', docId]);
         expect(stdout).toContain('v1');
         expect(stdout).toContain('当前版本');
     });

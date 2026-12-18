@@ -144,7 +144,7 @@ ${brief}
     ].join('\n');
 
     const t0 = Date.now();
-    const { stdout } = await execFileAsync('py', ['-3.10', '-c', pyScript], {
+    const { stdout } = await execFileAsync('python', ['-c', pyScript], {
         maxBuffer: 20 * 1024 * 1024,
         env: { ...process.env },
     });
@@ -196,7 +196,7 @@ async function runDocStore(args: string[]): Promise<string> {
     // 用 spawn 而非 execFile：非零退出也要读到 stdout（doc-store 的失败信息在 stdout）
     const { spawn } = require('child_process') as typeof import('child_process');
     return new Promise((resolve, reject) => {
-        const proc = spawn('py', ['-3.10', DOC_STORE, ...args], {
+        const proc = spawn('python', [DOC_STORE, ...args], {
             env: { ...process.env },
             cwd: path.join(__dirname, '..', '..', '..'),
         });
@@ -413,8 +413,7 @@ export async function buildPptFromTemplate(
     }
 
     const t1 = Date.now();
-    const { stdout, stderr } = await execFileAsync('py', [
-        '-3.10',
+    const { stdout, stderr } = await execFileAsync('python', [
         path.join(__dirname, '..', '..', '..', 'scripts', `build-${ext}.py`),
         v1File,
         editsPath,

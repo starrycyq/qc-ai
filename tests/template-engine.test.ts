@@ -39,7 +39,7 @@ describe('template-engine > 留存文档契约', () => {
 describe('template-engine > 探查契约（四格式）', () => {
     test('docx 探查：段落文字位', async () => {
         const docxPath = path.join(TEMP, 'test-probe.docx');
-        await py('py', ['-3.10', '-c', `
+        await py('python', ['-c', `
 from docx import Document
 doc = Document()
 doc.add_heading('测试标题', level=1)
@@ -47,7 +47,7 @@ doc.add_paragraph('测试正文')
 doc.save(r'${docxPath.replace(/\\/g, '\\\\')}')
 `]);
         const outPath = path.join(TEMP, 'test-probe.docx.detail.base.json');
-        await py('py', ['-3.10', path.join(process.cwd(), 'scripts', 'probe-docx.py'), docxPath, outPath]);
+        await py('python', [path.join(process.cwd(), 'scripts', 'probe-docx.py'), docxPath, outPath]);
         const contract = JSON.parse(fs.readFileSync(outPath, 'utf-8'));
         expect(contract.pages[0].text_slots.length).toBe(2);
         expect(contract.pages[0].text_slots[0].role).toBe('title');
@@ -56,7 +56,7 @@ doc.save(r'${docxPath.replace(/\\/g, '\\\\')}')
 
     test('xlsx 探查：单元格文字位', async () => {
         const xlsxPath = path.join(TEMP, 'test-probe.xlsx');
-        await py('py', ['-3.10', '-c', `
+        await py('python', ['-c', `
 from openpyxl import Workbook
 wb = Workbook()
 ws = wb.active
@@ -65,7 +65,7 @@ ws.append(['需求调研', '张三'])
 wb.save(r'${xlsxPath.replace(/\\/g, '\\\\')}')
 `]);
         const outPath = path.join(TEMP, 'test-probe.xlsx.detail.base.json');
-        await py('py', ['-3.10', path.join(process.cwd(), 'scripts', 'probe-xlsx.py'), xlsxPath, outPath]);
+        await py('python', [path.join(process.cwd(), 'scripts', 'probe-xlsx.py'), xlsxPath, outPath]);
         const contract = JSON.parse(fs.readFileSync(outPath, 'utf-8'));
         expect(contract.pages[0].text_slots.length).toBe(4);
         expect(contract.pages[0].text_slots[0].role).toBe('title'); // 表头
@@ -74,7 +74,7 @@ wb.save(r'${xlsxPath.replace(/\\/g, '\\\\')}')
 
     test('pdf 探查：文本块', async () => {
         const pdfPath = path.join(TEMP, 'test-probe.pdf');
-        await py('py', ['-3.10', '-c', `
+        await py('python', ['-c', `
 import fitz
 doc = fitz.open()
 page = doc.new_page()
@@ -83,7 +83,7 @@ page.insert_text((72, 100), '测试正文', fontsize=11, fontname='china-s')
 doc.save(r'${pdfPath.replace(/\\/g, '\\\\')}')
 `]);
         const outPath = path.join(TEMP, 'test-probe.pdf.detail.base.json');
-        await py('py', ['-3.10', path.join(process.cwd(), 'scripts', 'probe-pdf.py'), pdfPath, outPath]);
+        await py('python', [path.join(process.cwd(), 'scripts', 'probe-pdf.py'), pdfPath, outPath]);
         const contract = JSON.parse(fs.readFileSync(outPath, 'utf-8'));
         expect(contract.pages[0].text_slots.length).toBe(2);
         expect(contract.pages[0].text_slots[0].role).toBe('title');

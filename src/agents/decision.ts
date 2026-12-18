@@ -42,7 +42,7 @@ async function llmCallPython(systemPrompt: string, userMessage: string): Promise
         user: userMessage,
     }), 'utf-8');
     try {
-        const { stdout } = await execFileAsync('py', ['-3.10', '-c', `
+        const { stdout } = await execFileAsync('python', ['-c', `
 import json, os, sys, time, urllib.request, urllib.error
 sys.stdout.reconfigure(encoding='utf-8')
 p = json.load(open(r'${payloadPath.replace(/\\/g, '\\\\')}', encoding='utf-8'))
