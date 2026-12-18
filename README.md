@@ -159,9 +159,9 @@
 
 ### 致谢
 
-- **GordenPPTSkill**（[GordenSun/GordenPPTSkill](https://github.com/GordenSun/GordenPPTSkill)，MIT）——本项目的"契约 + 官方构建脚本"工作流源自它的工程实践：
-  - `build_pptx.py` 的 run 级文字替换 + 出框检测思路（`scripts/build-pptx.py` 的前身）
-  - `detail.json` 契约格式（slot 语义/容量/NO-EDIT 保护/联动规则）
+- **GordenPPTSkill**（[GordenSun/GordenPPTSkill](https://github.com/GordenSun/GordenPPTSkill)，MIT）——本项目的契约格式与构建思路源自它的工程实践：
+  - `detail.json` 契约格式（slot 语义/容量/NO-EDIT 保护/联动规则）——我们的探查契约沿用其字段设计
+  - run 级文字替换 + 出框检测的思路（`scripts/build-pptx.py` 独立实现，非代码复制）
   - "选页 + 换字 + 校验"的工作流范式
   - 其内置模板（非商用授权）已从本仓库剔除——本仓库不带任何模板，模板库走生态层（用户自带/社区贡献）
 
