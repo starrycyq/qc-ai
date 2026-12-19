@@ -54,19 +54,27 @@ def llm_config():
     model = os.environ.get('PPT_LLM_MODEL', 'agnes-3.0-flash')
     if base and key:
         return base, key, model
-    # 读 qc-ai 统一配置（server 进程里 chat agent 用的同一套）
-    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    cfg_path = os.path.join(PROJECT_ROOT, 'data', 'config.json')
-    if os.path.exists(cfg_path):
-        try:
-            cfg = json.load(open(cfg_path, encoding='utf-8'))
-            base = base or cfg.get('baseUrl') or cfg.get('base_url') or ''
-            key = key or cfg.get('apiKey') or cfg.get('api_key') or ''
-            model = model or cfg.get('model') or 'agnes-3.0-flash'
-            if base and key:
-                return base, key, model
-        except Exception:
-            pass
+    # 多路径查找 config.json：QC_DATA_DIR → resources/data → 脚本相对路径
+    cfg_candidates = []
+    qc_data_dir = os.environ.get('QC_DATA_DIR', '')
+    if qc_data_dir:
+        cfg_candidates.append(os.path.join(qc_data_dir, 'data', 'config.json'))
+    # resources/data（打包版：__file__ 在 resources/scripts/ 下）
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    cfg_candidates.append(os.path.join(os.path.dirname(script_dir), 'data', 'config.json'))
+    # cwd/data（开发模式）
+    cfg_candidates.append(os.path.join(os.getcwd(), 'data', 'config.json'))
+    for cfg_path in cfg_candidates:
+        if os.path.exists(cfg_path):
+            try:
+                cfg = json.load(open(cfg_path, encoding='utf-8'))
+                base = base or cfg.get('baseUrl') or cfg.get('base_url') or ''
+                key = key or cfg.get('apiKey') or cfg.get('api_key') or ''
+                model = model or cfg.get('model') or 'agnes-3.0-flash'
+                if base and key:
+                    return base, key, model
+            except Exception:
+                pass
     return base, key, model  # 可能都空，调用方会报错
 
 def call_llm(system_prompt, user_prompt):

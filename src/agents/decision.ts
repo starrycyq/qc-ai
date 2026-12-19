@@ -37,10 +37,18 @@ const execFileAsync = promisify(execFile);
  */
 async function llmCallPython(systemPrompt: string, userMessage: string): Promise<string> {
     const payloadPath = path.join(require('os').tmpdir(), `qc-ai-decision-${Date.now()}.json`);
+    // 解析配置路径：依次检查 cwd/data、resources/data、QC_DATA_DIR/data
+    const candidates = [
+        path.join(process.cwd(), 'data', 'config.json'),
+        path.join(process.resourcesPath || '', 'data', 'config.json'),
+        path.join(process.env.QC_DATA_DIR || '', 'data', 'config.json'),
+    ];
+    const cfgPath = candidates.find(p => fs.existsSync(p)) || '';
     fs.writeFileSync(payloadPath, JSON.stringify({
         system: systemPrompt,
         user: userMessage,
         project_root: process.cwd(),
+        cfg_path: cfgPath,
     }), 'utf-8');
     try {
         const { stdout } = await execFileAsync('python', ['-c', `
@@ -53,7 +61,7 @@ if _proxies:
 p = json.load(open(r'${payloadPath.replace(/\\/g, '\\\\')}', encoding='utf-8'))
 base = os.environ.get('PPT_LLM_BASE_URL') or ''
 key = os.environ.get('PPT_LLM_API_KEY') or ''
-cfg_path = os.path.join(p.get('project_root') or os.getcwd(), 'data', 'config.json')
+cfg_path = p.get('cfg_path') or os.path.join(p.get('project_root') or os.getcwd(), 'data', 'config.json')
 if not (base and key) and os.path.exists(cfg_path):
     cfg = json.load(open(cfg_path, encoding='utf-8'))
     base = base or cfg.get('baseUrl', '')

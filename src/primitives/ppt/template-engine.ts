@@ -126,7 +126,14 @@ ${brief}
     // 走文件而非 stdin（execFile 的 stdin 管道在 Windows 上会挂死）；
     // 用 Python 是因为 Windows 上 urllib 自动走系统代理（Node fetch 不走）
     const payloadPath = path.join(os.tmpdir(), `qc-ai-llm-${Date.now()}.json`);
-    fs.writeFileSync(payloadPath, payload, 'utf-8');
+    // 解析配置路径：依次检查 cwd/data、resources/data、QC_DATA_DIR/data
+    const cfgCandidates = [
+        path.join(process.cwd(), 'data', 'config.json'),
+        path.join(process.resourcesPath || '', 'data', 'config.json'),
+        path.join(process.env.QC_DATA_DIR || '', 'data', 'config.json'),
+    ];
+    const cfgPath = cfgCandidates.find(p => fs.existsSync(p)) || '';
+    fs.writeFileSync(payloadPath, JSON.stringify({ ...payload, cfg_path: cfgPath }), 'utf-8');
     const pyScript = [
         'import json,os,urllib.request',
         `p=json.load(open(r"${payloadPath.replace(/\\/g, '\\\\')}",encoding="utf-8"))`,
@@ -134,8 +141,8 @@ ${brief}
         '_proxies=urllib.request.getproxies()',
         'if _proxies:',
         '  urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler(_proxies)))',
-        // 配置源统一：环境变量优先，回退 data/config.json（和决策 Agent/doc-store 一致）
-        '_cfg_path=os.path.join(os.getcwd(),"data","config.json")',
+        // 配置源：Node 端已解析 cfg_path，回退 cwd/data
+        '_cfg_path=p.get("cfg_path") or os.path.join(os.getcwd(),"data","config.json")',
         'cfg=json.load(open(_cfg_path,encoding="utf-8")) if os.path.exists(_cfg_path) else {}',
         'base=os.environ.get("PPT_LLM_BASE_URL") or cfg.get("baseUrl","")',
         'key=os.environ.get("PPT_LLM_API_KEY") or cfg.get("apiKey","")',
