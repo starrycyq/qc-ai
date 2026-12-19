@@ -5,9 +5,6 @@ if (process.env.APPDATA) {
 } else if (process.env.HOME) {
     process.env.QC_DATA_DIR = process.env.HOME + '/.config/QC';
 }
-// 清除代理环境变量 — 防止 Node.js 后端的 HTTP 请求走系统代理导致连接卡死
-// Electron 的 session.setProxy 只影响 Chromium 渲染进程，不影响 Node.js 主进程
-delete process.env.HTTP_PROXY;
-delete process.env.HTTPS_PROXY;
-delete process.env.http_proxy;
-delete process.env.https_proxy;
+// 注意：不删除代理环境变量。Python urllib 的 getproxies() 在 Windows 上
+// 合并注册表和环境变量——删掉环境变量后只剩 all 键，HTTPS 连接不走代理会超时。
+// Node.js 后端不直连国际站 API（LLM 调用走 Python），保留代理变量无副作用。

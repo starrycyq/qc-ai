@@ -44,8 +44,6 @@ async function llmCallPython(systemPrompt: string, userMessage: string): Promise
         path.join(process.env.QC_DATA_DIR || '', 'data', 'config.json'),
     ];
     const cfgPath = candidates.find(p => fs.existsSync(p)) || '';
-    // 调试：写入诊断信息
-    try { fs.writeFileSync(path.join(require('os').tmpdir(), 'qc-ai-debug.log'), JSON.stringify({ cwd: process.cwd(), resourcesPath: process.resourcesPath, qcDataDir: process.env.QC_DATA_DIR, cfgPath, candidates }, null, 2), 'utf-8'); } catch {}
     fs.writeFileSync(payloadPath, JSON.stringify({
         system: systemPrompt,
         user: userMessage,
@@ -98,10 +96,9 @@ else:
 `], { maxBuffer: 1024 * 1024 });
         return stdout.trim();
     } catch (e: any) {
-        const errDetail = JSON.stringify({ msg: e.message, stderr: e.stderr, code: e.code, stdout: (e.stdout||'').slice(0,200), string: String(e) });
-        try { fs.writeFileSync(path.join(require('os').tmpdir(), 'qc-ai-llm-error.log'), errDetail, 'utf-8'); } catch {}
-        logger.error('llmCallPython failed:', errDetail.slice(0, 300));
-        throw new Error(`LLM 调用失败: ${errDetail.slice(0, 200)}`);
+        const errMsg = e.stderr || e.message || String(e);
+        logger.error('llmCallPython failed:', errMsg.slice(0, 300));
+        throw new Error(`LLM 调用失败: ${errMsg.slice(0, 200)}`);
     } finally {
         try { fs.unlinkSync(payloadPath); } catch { /* 清理失败不影响 */ }
     }
