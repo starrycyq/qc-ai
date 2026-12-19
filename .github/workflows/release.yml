@@ -28,7 +28,7 @@ jobs:
           cd frontend && npm ci --legacy-peer-deps
 
       - name: Build (win)
-        run: npm run dist:win
+        run: npm run build && npx electron-builder --win --publish never
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
