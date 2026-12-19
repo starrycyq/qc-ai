@@ -4,7 +4,6 @@
 
 import { Router, Request, Response } from 'express';
 import { body } from 'express-validator';
-import OpenAI from 'openai';
 import { localOnlyMiddleware, handleValidationErrors } from '../utils/middleware';
 import { getConfig, saveConfig } from '../utils/store';
 import { logger } from '../utils/logger';
@@ -57,21 +56,27 @@ router.post('/test', localOnlyMiddleware, async (req: Request, res: Response) =>
 
         logger.info('Testing API connection', { baseUrl, model });
 
-        const client = new OpenAI({ apiKey, baseURL: baseUrl, timeout: 15000 });
+        // 走 Python urllib（自动走系统代理），与 LLM 调用路径一致
+        const { execFile } = require('child_process') as typeof import('child_process');
+        const { promisify } = require('util') as typeof import('util');
+        const execFileAsync = promisify(execFile);
+        const pyScript = [
+            'import json,urllib.request',
+            '_p=urllib.request.getproxies()',
+            'if _p: urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler(_p)))',
+            `req=urllib.request.Request("${baseUrl}/chat/completions",`,
+            '  data=json.dumps({"model":"' + (model || 'glm-4.7-flash') + '","messages":[{"role":"user","content":"Hi"}],"max_tokens":1}).encode(),',
+            '  headers={"Authorization":"Bearer ' + apiKey + '","Content-Type":"application/json"})',
+            'with urllib.request.urlopen(req,timeout=15) as r:',
+            '  print("ok")',
+        ].join('\n');
 
-        await client.chat.completions.create({
-            model: model || 'glm-4.7-flash',
-            messages: [{ role: 'user', content: 'Hi' }],
-            max_tokens: 1,
-        });
+        await execFileAsync('python', ['-c', pyScript], { maxBuffer: 1024 * 1024 });
 
         const msg = model ? `连接成功，模型 "${model}" 可用` : '连接成功';
         res.json({ success: true, message: msg });
     } catch (error) {
-        const isTimeout = error instanceof Error && error.name === 'APITimeoutError';
-        const msg = error instanceof Error
-            ? (isTimeout ? '连接超时（15秒）' : error.message)
-            : '未知错误';
+        const msg = error instanceof Error ? error.message : '未知错误';
         logger.warn('API connection test failed:', msg);
         res.status(400).json({ success: false, message: `连接失败: ${msg}` });
     }

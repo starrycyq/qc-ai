@@ -206,6 +206,8 @@ const DOC_STORE_CANDIDATES = [
     path.join(__dirname, '..', '..', '..', 'scripts', 'doc-store.py'),
     path.join(process.resourcesPath || '', 'scripts', 'doc-store.py'),
     path.join(process.cwd(), 'scripts', 'doc-store.py'),
+    path.join(path.dirname(process.execPath || ''), 'resources', 'scripts', 'doc-store.py'),
+    path.join(path.dirname(process.execPath || ''), 'scripts', 'doc-store.py'),
 ];
 const DOC_STORE = DOC_STORE_CANDIDATES.find(p => fs.existsSync(p)) || DOC_STORE_CANDIDATES[0];
 const PROJECT_ROOT = path.dirname(DOC_STORE);
