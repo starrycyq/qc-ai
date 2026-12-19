@@ -77,6 +77,10 @@ def call_llm(system_prompt, user_prompt):
         'messages': [{'role': 'system', 'content': system_prompt},
                      {'role': 'user', 'content': user_prompt}],
         'temperature': 0.3}).encode()
+    # 显式代理检测：有系统代理走代理，无代理直连
+    _proxies = urllib.request.getproxies()
+    if _proxies:
+        urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler(_proxies)))
     # 429 容量限流退避重试（模型访问量过大是常见瞬时状态）
     import time as _time
     last_err = None

@@ -130,8 +130,13 @@ ${brief}
     const pyScript = [
         'import json,os,urllib.request',
         `p=json.load(open(r"${payloadPath.replace(/\\/g, '\\\\')}",encoding="utf-8"))`,
+        // 显式代理检测：有系统代理走代理，无代理直连
+        '_proxies=urllib.request.getproxies()',
+        'if _proxies:',
+        '  urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler(_proxies)))',
         // 配置源统一：环境变量优先，回退 data/config.json（和决策 Agent/doc-store 一致）
-        'cfg=json.load(open(r"E:\\Projects\\qc-ai\\data\\config.json",encoding="utf-8"))',
+        '_cfg_path=os.path.join(os.getcwd(),"data","config.json")',
+        'cfg=json.load(open(_cfg_path,encoding="utf-8")) if os.path.exists(_cfg_path) else {}',
         'base=os.environ.get("PPT_LLM_BASE_URL") or cfg.get("baseUrl","")',
         'key=os.environ.get("PPT_LLM_API_KEY") or cfg.get("apiKey","")',
         'model=os.environ.get("PPT_LLM_MODEL") or cfg.get("model","agnes-3.0-flash")',

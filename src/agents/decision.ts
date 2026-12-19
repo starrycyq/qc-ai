@@ -46,6 +46,10 @@ async function llmCallPython(systemPrompt: string, userMessage: string): Promise
         const { stdout } = await execFileAsync('python', ['-c', `
 import json, os, sys, time, urllib.request, urllib.error
 sys.stdout.reconfigure(encoding='utf-8')
+# 显式代理检测：有系统代理走代理，无代理直连（Windows 读注册表，Unix 读环境变量）
+_proxies = urllib.request.getproxies()
+if _proxies:
+    urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler(_proxies)))
 p = json.load(open(r'${payloadPath.replace(/\\/g, '\\\\')}', encoding='utf-8'))
 base = os.environ.get('PPT_LLM_BASE_URL') or ''
 key = os.environ.get('PPT_LLM_API_KEY') or ''

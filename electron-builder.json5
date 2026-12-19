@@ -12,7 +12,9 @@
     ],
     "extraResources": [
         { "from": "frontend/dist", "to": "frontend/dist" },
-        { "from": "public", "to": "public" }
+        { "from": "public", "to": "public" },
+        { "from": "data/config.json", "to": "data/config.json" },
+        { "from": "scripts", "to": "scripts", "filter": ["*.py"] }
     ],
     "asar": true,
     "asarUnpack": [
