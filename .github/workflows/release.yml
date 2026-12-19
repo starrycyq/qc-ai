@@ -30,7 +30,7 @@ jobs:
       - name: Build (win)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: npm run build && npx electron-builder --win --publish onTagOrRelease
+        run: npm run build && npx electron-builder --win --publish onTag
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
