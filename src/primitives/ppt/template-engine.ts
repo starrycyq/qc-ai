@@ -202,8 +202,9 @@ function validateEdits(edits: any, contract: any): string[] {
  * 三个不变量：原件只读 / 版本只追加不覆盖 / LLM 永远知道自己在第几版
  */
 
-// 打包版 process.resourcesPath 指向 resources/，开发版用 __dirname 相对路径
-const DOC_STORE = path.join(process.resourcesPath || path.join(__dirname, '..', '..', '..'), 'scripts', 'doc-store.py');
+// __dirname = dist/（开发）或 resources/app.asar/dist/（打包）
+// 上两级到项目根/资源目录，再进 scripts/
+const DOC_STORE = path.join(process.resourcesPath || path.join(__dirname, '..', '..'), 'scripts', 'doc-store.py');
 const PROJECT_ROOT = path.dirname(DOC_STORE);
 
 async function runDocStore(args: string[]): Promise<string> {
