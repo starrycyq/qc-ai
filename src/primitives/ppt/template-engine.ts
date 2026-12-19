@@ -202,7 +202,13 @@ function validateEdits(edits: any, contract: any): string[] {
  * 三个不变量：原件只读 / 版本只追加不覆盖 / LLM 永远知道自己在第几版
  */
 
-const DOC_STORE = path.join(__dirname, '..', '..', '..', 'scripts', 'doc-store.py');
+const DOC_STORE_CANDIDATES = [
+    path.join(__dirname, '..', '..', '..', 'scripts', 'doc-store.py'),
+    path.join(process.resourcesPath || '', 'scripts', 'doc-store.py'),
+    path.join(process.cwd(), 'scripts', 'doc-store.py'),
+];
+const DOC_STORE = DOC_STORE_CANDIDATES.find(p => fs.existsSync(p)) || DOC_STORE_CANDIDATES[0];
+const PROJECT_ROOT = path.dirname(DOC_STORE);
 
 async function runDocStore(args: string[]): Promise<string> {
     // 用 spawn 而非 execFile：非零退出也要读到 stdout（doc-store 的失败信息在 stdout）
@@ -210,7 +216,7 @@ async function runDocStore(args: string[]): Promise<string> {
     return new Promise((resolve, reject) => {
         const proc = spawn('python', [DOC_STORE, ...args], {
             env: { ...process.env },
-            cwd: path.join(__dirname, '..', '..', '..'),
+            cwd: PROJECT_ROOT,
         });
         let stdout = '';
         let stderr = '';
@@ -425,8 +431,11 @@ export async function buildPptFromTemplate(
     }
 
     const t1 = Date.now();
+    const buildScript = DOC_STORE_CANDIDATES.length > 0
+        ? path.join(path.dirname(DOC_STORE_CANDIDATES.find(p => fs.existsSync(p)) || ''), `build-${ext}.py`)
+        : path.join(__dirname, '..', '..', '..', 'scripts', `build-${ext}.py`);
     const { stdout, stderr } = await execFileAsync('python', [
-        path.join(__dirname, '..', '..', '..', 'scripts', `build-${ext}.py`),
+        buildScript,
         v1File,
         editsPath,
         outPath,

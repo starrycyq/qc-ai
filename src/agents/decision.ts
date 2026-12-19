@@ -109,7 +109,12 @@ export interface DecisionResult {
     files: Array<{ name: string; size: number }>;
 }
 
-const MEM_PATH = path.join(process.cwd(), 'data', 'task_memory.json');
+const MEM_PATH = path.join(process.env.QC_DATA_DIR || process.cwd(), 'data', 'task_memory.json');
+
+/** 多路径查找第一个存在的目录 */
+function resolveDir(candidates: string[]): string {
+    return candidates.find(d => fs.existsSync(d)) || candidates[0];
+}
 
 /** 文档扩展名（从注册表 source_name 或路径推断） */
 export function docExt(docId: string): string {
@@ -215,7 +220,14 @@ ${history.length > 0 ? `对话历史（最近 8 条）：\n` +
                 if (!fileName) {
                     return { reply: '要上传哪个文件？', files: [] };
                 }
-                const srcPath = path.join(process.cwd(), 'output', fileName);
+                // 多路径查找 output/（cwd/output → resources/output → exeDir/output）
+                const outputCandidates = [
+                    path.join(process.cwd(), 'output'),
+                    path.join(process.resourcesPath || '', 'output'),
+                    path.join(process.cwd(), '..', 'output'),
+                ];
+                const outDir = outputCandidates.find(d => fs.existsSync(d)) || outputCandidates[0];
+                const srcPath = path.join(outDir, fileName);
                 if (!fs.existsSync(srcPath)) {
                     return { reply: `找不到上传的文件：${fileName}`, files: [] };
                 }
@@ -233,12 +245,23 @@ ${history.length > 0 ? `对话历史（最近 8 条）：\n` +
                 const version = await rewriteDocWithMemory(docId, action.params.brief || message, history);
                 // 文件名按文档实际扩展名
                 const ext = docExt(docId);
+                // 多路径查找 user-docs 和 output
+                const userDocsDir = resolveDir([
+                    path.join(process.cwd(), 'user-docs'),
+                    path.join(process.resourcesPath || '', 'user-docs'),
+                    path.join(process.cwd(), '..', 'user-docs'),
+                ]);
+                const outDir = resolveDir([
+                    path.join(process.cwd(), 'output'),
+                    path.join(process.resourcesPath || '', 'output'),
+                    path.join(process.cwd(), '..', 'output'),
+                ]);
                 // 复制到 output/（前端下载端点服务 output/，否则下载 404）
                 const outName = `${docId}-v${version}.${ext}`;
                 try {
-                    const src = path.join(process.cwd(), 'user-docs', docId, 'versions', `v${version}.${ext}`);
+                    const src = path.join(userDocsDir, docId, 'versions', `v${version}.${ext}`);
                     if (fs.existsSync(src)) {
-                        fs.copyFileSync(src, path.join(process.cwd(), 'output', outName));
+                        fs.copyFileSync(src, path.join(outDir, outName));
                     }
                 } catch (e) {
                     logger.warn('复制产物到 output 失败（下载将 404）:', (e as Error).message);
@@ -265,9 +288,14 @@ ${history.length > 0 ? `对话历史（最近 8 条）：\n` +
                     return { reply: '要基于哪份留存文档生成？先上传一份模板文档，或说"那个PPT"。', files: [] };
                 }
                 const brief = action.params.brief || message;
+                const outDir = resolveDir([
+                    path.join(process.cwd(), 'output'),
+                    path.join(process.resourcesPath || '', 'output'),
+                    path.join(process.cwd(), '..', 'output'),
+                ]);
                 const result = await buildPptFromTemplate(
                     docId, brief,
-                    path.join(process.cwd(), 'output'),
+                    outDir,
                 );
                 const outName = result.outputPath.split(/[\\/]/).pop() || 'doc.pptx';
                 return {
