@@ -28,16 +28,12 @@ jobs:
           cd frontend && npm ci --legacy-peer-deps
 
       - name: Build (win)
-        run: npm run build && npx electron-builder --win --publish never
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run build && npx electron-builder --win --publish onTagOrRelease
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: qc-ai-installer
           path: release/*.exe,release/*.msi,release/*.zip,release/*.7z
-
-      - name: Publish Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release/*.exe,release/*.msi,release/*.zip,release/*.7z
-          generate_release_notes: true
