@@ -32,7 +32,7 @@ import { MemoryAgent } from '../../agents/memory';
 const execFileAsync = promisify(execFile);
 
 /** 用户留存文档目录（模板库 = 用户留存文档，开源后社区贡献/用户自建） */
-const DOCS_ROOT = path.join(__dirname, '..', '..', '..', 'user-docs');
+const DOCS_ROOT = path.join(process.resourcesPath || path.join(__dirname, '..', '..'), 'user-docs');
 
 export interface TemplateInfo {
     slug: string;

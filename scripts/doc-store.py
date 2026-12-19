@@ -111,6 +111,10 @@ def call_llm(system_prompt, user_prompt):
     raise RuntimeError(f'LLM 重试耗尽: {last_err}')
 
 def memory_path():
+    # 优先 QC_DATA_DIR（与 decision agent 一致），回退 __file__ 相对路径
+    qc_data_dir = os.environ.get('QC_DATA_DIR', '')
+    if qc_data_dir:
+        return os.path.join(qc_data_dir, 'data', 'task_memory.json')
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(project_root, 'data', 'task_memory.json')
 
