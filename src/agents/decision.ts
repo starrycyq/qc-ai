@@ -51,7 +51,7 @@ async function llmCallPython(systemPrompt: string, userMessage: string): Promise
         cfg_path: cfgPath,
     }), 'utf-8');
     try {
-        const { stdout } = await execFileAsync('python', ['-c', `
+        const { stdout, stderr } = await execFileAsync('python', ['-c', `
 import json, os, sys, time, urllib.request, urllib.error
 sys.stdout.reconfigure(encoding='utf-8')
 # 显式代理检测：有系统代理走代理，无代理直连（Windows 读注册表，Unix 读环境变量）
@@ -95,6 +95,10 @@ else:
     sys.exit(1)
 `], { maxBuffer: 1024 * 1024 });
         return stdout.trim();
+    } catch (e: any) {
+        const errMsg = e.stderr || e.message || String(e);
+        logger.error('llmCallPython failed:', errMsg.slice(0, 300));
+        throw new Error(`LLM 调用失败: ${errMsg.slice(0, 200)}`);
     } finally {
         try { fs.unlinkSync(payloadPath); } catch { /* 清理失败不影响 */ }
     }
@@ -196,7 +200,7 @@ ${history.length > 0 ? `对话历史（最近 8 条）：\n` +
         if (!m) throw new Error(`决策输出无法解析: ${raw.slice(0, 100)}`);
         action = JSON.parse(m[0]);
     } catch (e) {
-        logger.error('Decision parse failed, fallback chat:', (e as Error).message);
+        logger.error('Decision parse failed, fallback chat:', (e as Error).message || String(e));
         // 决策失败兜底：纯对话，不猜
         return { reply: '抱歉，我没太理解——你可以直接说想做什么（比如"把标题改成XX"）。', files: [] };
     }
