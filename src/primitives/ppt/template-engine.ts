@@ -202,14 +202,8 @@ function validateEdits(edits: any, contract: any): string[] {
  * 三个不变量：原件只读 / 版本只追加不覆盖 / LLM 永远知道自己在第几版
  */
 
-const DOC_STORE_CANDIDATES = [
-    path.join(__dirname, '..', '..', '..', 'scripts', 'doc-store.py'),
-    path.join(process.resourcesPath || '', 'scripts', 'doc-store.py'),
-    path.join(process.cwd(), 'scripts', 'doc-store.py'),
-    path.join(path.dirname(process.execPath || ''), 'resources', 'scripts', 'doc-store.py'),
-    path.join(path.dirname(process.execPath || ''), 'scripts', 'doc-store.py'),
-];
-const DOC_STORE = DOC_STORE_CANDIDATES.find(p => fs.existsSync(p)) || DOC_STORE_CANDIDATES[0];
+// 打包版 process.resourcesPath 指向 resources/，开发版用 __dirname 相对路径
+const DOC_STORE = path.join(process.resourcesPath || path.join(__dirname, '..', '..', '..'), 'scripts', 'doc-store.py');
 const PROJECT_ROOT = path.dirname(DOC_STORE);
 
 async function runDocStore(args: string[]): Promise<string> {
@@ -433,9 +427,7 @@ export async function buildPptFromTemplate(
     }
 
     const t1 = Date.now();
-    const buildScript = DOC_STORE_CANDIDATES.length > 0
-        ? path.join(path.dirname(DOC_STORE_CANDIDATES.find(p => fs.existsSync(p)) || ''), `build-${ext}.py`)
-        : path.join(__dirname, '..', '..', '..', 'scripts', `build-${ext}.py`);
+    const buildScript = path.join(PROJECT_ROOT, `build-${ext}.py`);
     const { stdout, stderr } = await execFileAsync('python', [
         buildScript,
         v1File,
