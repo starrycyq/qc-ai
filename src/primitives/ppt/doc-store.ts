@@ -92,15 +92,16 @@ async function retryLlm(client: any, model: string, systemPrompt: string, userPr
 }
 
 // ===== 路径 =====
-// 多路径查找 user-docs（cwd → resources → __dirname 相对）
+// 多路径查找 user-docs（QC_DATA_DIR 用户持久化目录优先 → cwd → resources → __dirname 相对）
 export const DOCS_ROOT = (() => {
     const candidates = [
+        path.join(process.env.QC_DATA_DIR || '', 'user-docs'),
         path.join(process.cwd(), 'user-docs'),
         path.join(process.resourcesPath || '', 'user-docs'),
         path.join(__dirname, '..', 'user-docs'),
         path.join(__dirname, '..', '..', 'user-docs'),
     ];
-    return candidates.find(d => fs.existsSync(d)) || candidates[0];
+    return candidates.find(d => d && fs.existsSync(d)) || candidates[1];
 })();
 
 function docDir(docId: string): string {
