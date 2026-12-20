@@ -18,8 +18,8 @@
 
 import fs from 'fs';
 import path from 'path';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
+import OpenAI from 'openai';
+import { ProxyAgent, setGlobalDispatcher } from 'undici';
 import { logger } from '../utils/logger';
 import {
     rewriteDocWithMemory,
@@ -29,79 +29,61 @@ import {
     storeUploadedDoc,
 } from '../primitives/ppt/template-engine';
 
-const execFileAsync = promisify(execFile);
+// 代理配置（LLM 调用走系统代理）
+const PROXY = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy || '';
+if (PROXY) setGlobalDispatcher(new ProxyAgent(PROXY));
 
-/**
- * LLM 调用（走 Python：Windows 上 urllib 自动走系统代理，
- * Node 的 OpenAI 客户端不走代理，国际站 API 会挂死——doc-store 已验证此路径）
- */
-async function llmCallPython(systemPrompt: string, userMessage: string): Promise<string> {
-    const payloadPath = path.join(require('os').tmpdir(), `qc-ai-decision-${Date.now()}.json`);
-    // 解析配置路径：依次检查 cwd/data、resources/data、QC_DATA_DIR/data
+function llmConfig(): { base: string; key: string; model: string } {
+    const envBase = process.env.PPT_LLM_BASE_URL || '';
+    const envKey = process.env.PPT_LLM_API_KEY || '';
+    const envModel = process.env.PPT_LLM_MODEL || '';
+    if (envBase && envKey) return { base: envBase, key: envKey, model: envModel || 'agnes-3.0-flash' };
     const candidates = [
         path.join(process.cwd(), 'data', 'config.json'),
         path.join(process.resourcesPath || '', 'data', 'config.json'),
         path.join(process.env.QC_DATA_DIR || '', 'data', 'config.json'),
     ];
-    const cfgPath = candidates.find(p => fs.existsSync(p)) || '';
-    fs.writeFileSync(payloadPath, JSON.stringify({
-        system: systemPrompt,
-        user: userMessage,
-        project_root: process.cwd(),
-        cfg_path: cfgPath,
-    }), 'utf-8');
-    try {
-        const { stdout, stderr } = await execFileAsync('python', ['-c', `
-import json, os, sys, time, urllib.request, urllib.error
-sys.stdout.reconfigure(encoding='utf-8')
-# 显式代理检测：有系统代理走代理，无代理直连（Windows 读注册表，Unix 读环境变量）
-_proxies = urllib.request.getproxies()
-if _proxies:
-    urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler(_proxies)))
-p = json.load(open(r'${payloadPath.replace(/\\/g, '\\\\')}', encoding='utf-8'))
-base = os.environ.get('PPT_LLM_BASE_URL') or ''
-key = os.environ.get('PPT_LLM_API_KEY') or ''
-cfg_path = p.get('cfg_path') or os.path.join(p.get('project_root') or os.getcwd(), 'data', 'config.json')
-if not (base and key) and os.path.exists(cfg_path):
-    cfg = json.load(open(cfg_path, encoding='utf-8'))
-    base = base or cfg.get('baseUrl', '')
-    key = key or cfg.get('apiKey', '')
-model = os.environ.get('PPT_LLM_MODEL') or ''
-if not model and os.path.exists(cfg_path):
-    model = json.load(open(cfg_path, encoding='utf-8')).get('model', 'agnes-3.0-flash')
-payload = json.dumps({'model': model, 'messages': [
-    {'role': 'system', 'content': p['system']},
-    {'role': 'user', 'content': p['user']},
-], 'temperature': 0.3}).encode()
-# 429 容量限流退避重试（和 init.ts llmCall robustness 对齐）
-last_err = None
-for attempt in range(4):
-    req = urllib.request.Request(base + '/chat/completions', data=payload,
-        headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            print(json.loads(r.read().decode())['choices'][0]['message']['content'])
-            break
-    except urllib.error.HTTPError as e:
-        last_err = e
-        if e.code == 429 and attempt < 3:
-            time.sleep(2 ** attempt)
-            continue
-        body = e.read().decode()[:200]
-        print('LLM_ERROR:' + str(e.code) + ':' + body, file=sys.stderr)
-        sys.exit(1)
-else:
-    print('LLM_ERROR:retries_exhausted:' + str(last_err), file=sys.stderr)
-    sys.exit(1)
-`], { maxBuffer: 1024 * 1024 });
-        return stdout.trim();
-    } catch (e: any) {
-        const errMsg = e.stderr || e.message || String(e);
-        logger.error('llmCallPython failed:', errMsg.slice(0, 300));
-        throw new Error(`LLM 调用失败: ${errMsg.slice(0, 200)}`);
-    } finally {
-        try { fs.unlinkSync(payloadPath); } catch { /* 清理失败不影响 */ }
+    for (const cfgPath of candidates) {
+        if (fs.existsSync(cfgPath)) {
+            try {
+                const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
+                const base = envBase || cfg.baseUrl || cfg.base_url || '';
+                const key = envKey || cfg.apiKey || cfg.api_key || '';
+                const model = envModel || cfg.model || 'agnes-3.0-flash';
+                if (base && key) return { base, key, model };
+            } catch { /* continue */ }
+        }
     }
+    return { base: envBase, key: envKey, model: envModel || 'agnes-3.0-flash' };
+}
+
+/** LLM 调用（Node.js openai SDK + undici ProxyAgent 走系统代理） */
+async function llmCall(systemPrompt: string, userMessage: string): Promise<string> {
+    const { base, key, model } = llmConfig();
+    if (!key) throw new Error('LLM 配置缺失：设 PPT_LLM_API_KEY 环境变量，或在 data/config.json 配置 apiKey');
+    const client = new OpenAI({ apiKey: key, baseURL: base, timeout: 120000 });
+    let lastErr: any;
+    for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+            const r = await client.chat.completions.create({
+                model,
+                messages: [
+                    { role: 'system', content: systemPrompt },
+                    { role: 'user', content: userMessage },
+                ],
+                temperature: 0.3,
+            });
+            return r.choices[0].message.content as string;
+        } catch (e: any) {
+            lastErr = e;
+            if (e?.status === 429 && attempt < 3) {
+                await new Promise(r => setTimeout(r, 2 ** attempt * 1000));
+                continue;
+            }
+            throw new Error(`LLM 调用失败: ${String(e?.response?.data?.error?.message || e.message || e).slice(0, 200)}`);
+        }
+    }
+    throw new Error(`LLM 重试耗尽: ${lastErr}`);
 }
 
 export interface DecisionResult {
@@ -200,7 +182,7 @@ ${history.length > 0 ? `对话历史（最近 8 条）：\n` +
 
     let action: { tool: string; params: Record<string, string> };
     try {
-        const raw = await llmCallPython(systemPrompt, `用户消息：${message}`);
+        const raw = await llmCall(systemPrompt, `用户消息：${message}`);
         const m = raw.match(/\{[\s\S]*\}/);
         if (!m) throw new Error(`决策输出无法解析: ${raw.slice(0, 100)}`);
         action = JSON.parse(m[0]);
@@ -274,7 +256,8 @@ ${history.length > 0 ? `对话历史（最近 8 条）：\n` +
             case 'doc_rollback': {
                 const docId = action.params.doc_id;
                 if (!docId) return { reply: '要回滚哪个文档？', files: [] };
-                await rollbackDoc(docId, parseInt(action.params.version || '1', 10));
+                const versionStr = String(action.params.version || '1').replace(/^v/i, '');
+                await rollbackDoc(docId, parseInt(versionStr, 10));
                 return { reply: `已回滚到指定版本。`, files: [] };
             }
             case 'doc_remember': {

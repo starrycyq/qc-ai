@@ -4,12 +4,18 @@
 
 import { Router, Request, Response } from 'express';
 import { body } from 'express-validator';
+import OpenAI from 'openai';
+import { ProxyAgent, setGlobalDispatcher } from 'undici';
 import { localOnlyMiddleware, handleValidationErrors } from '../utils/middleware';
 import { getConfig, saveConfig } from '../utils/store';
 import { logger } from '../utils/logger';
 import { broadcastSSE } from '../utils/sse';
 
 const router = Router();
+
+// 代理配置（测试连接走系统代理）
+const PROXY = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy || '';
+if (PROXY) setGlobalDispatcher(new ProxyAgent(PROXY));
 
 const configValidation = [
     body('model').optional().trim().isLength({ max: 100 }),
@@ -56,22 +62,13 @@ router.post('/test', localOnlyMiddleware, async (req: Request, res: Response) =>
 
         logger.info('Testing API connection', { baseUrl, model });
 
-        // 走 Python urllib（自动走系统代理），与 LLM 调用路径一致
-        const { execFile } = require('child_process') as typeof import('child_process');
-        const { promisify } = require('util') as typeof import('util');
-        const execFileAsync = promisify(execFile);
-        const pyScript = [
-            'import json,urllib.request',
-            '_p=urllib.request.getproxies()',
-            'if _p: urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler(_p)))',
-            `req=urllib.request.Request("${baseUrl}/chat/completions",`,
-            '  data=json.dumps({"model":"' + (model || 'glm-4.7-flash') + '","messages":[{"role":"user","content":"Hi"}],"max_tokens":1}).encode(),',
-            '  headers={"Authorization":"Bearer ' + apiKey + '","Content-Type":"application/json"})',
-            'with urllib.request.urlopen(req,timeout=15) as r:',
-            '  print("ok")',
-        ].join('\n');
-
-        await execFileAsync('python', ['-c', pyScript], { maxBuffer: 1024 * 1024 });
+        // Node.js openai SDK + undici ProxyAgent 走系统代理
+        const client = new OpenAI({ apiKey, baseURL: baseUrl, timeout: 15000 });
+        await client.chat.completions.create({
+            model: model || 'glm-4.7-flash',
+            messages: [{ role: 'user', content: 'Hi' }],
+            max_tokens: 1,
+        });
 
         const msg = model ? `连接成功，模型 "${model}" 可用` : '连接成功';
         res.json({ success: true, message: msg });
