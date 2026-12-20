@@ -47,3 +47,5 @@ Thumbs.db
 nul
 
 # Lock files
+
+.temp-release/
