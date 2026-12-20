@@ -1,4 +1,4 @@
-# QC v2.4.0
+# QC v2.4.9
 
 跨端自治 AI 执行体 — Electron + Node.js + Vue 3
 
@@ -137,10 +137,10 @@
 
 ```
 用户消息 → 决策 Agent → 工具选择
-  └─ doc_rewrite → doc-store（版本化存储）
-       ├─ 探查：probe-{pptx,docx,xlsx,pdf}.py → 语义契约（槽位/角色/容量/地址）
+  └─ doc_rewrite → doc-store（版本化存储，纯 Node.js）
+       ├─ 探查：doc-store.ts probe() → 语义契约（槽位/角色/容量/地址）
        ├─ LLM 填 edits.json（状态感知：版本号 + diff）
-       └─ 构建：build-{ext}.py 按 address 改写 → 新版本（旧版保留，可回滚）
+       └─ 构建：doc-store.ts buildDoc() 按 address 改写 → 新版本（旧版保留，可回滚）
 ```
 
 ### 模板引擎（契约 + 构建脚本）
@@ -149,9 +149,9 @@
 
 | 组件 | 位置 | 能力 |
 |------|------|------|
-| **探查** | `scripts/probe-{pptx,docx,xlsx,pdf}.py` | 任意文档 → 语义契约（槽位/角色/容量/可编辑标记/run 级地址） |
+| **探查** | `src/primitives/ppt/doc-store.ts` | 任意文档 → 语义契约（槽位/角色/容量/可编辑标记/run 级地址） |
 | **模板引擎** | `src/primitives/ppt/template-engine.ts` | 契约加载 + edits 校验 + 构建分发（四格式）+ 模板生成 |
-| **构建** | `scripts/build-{ext}.py` | 按 address 改写 → 新版本（原件只读，版本只追加） |
+| **构建** | `src/primitives/ppt/doc-store.ts` | 按 address 改写 → 新版本（原件只读，版本只追加） |
 | **模板库** | 用户留存文档（`user-docs/`） | 开源仓库不带模板——模板库属生态层：用户自带/社区贡献/留存文档即模板 |
 
 **设计原则**：LLM 只负责"填哪格写什么"（edits.json），排版风险由契约（容量上限/NO-EDIT 保护）+ 构建脚本兜底。
@@ -161,7 +161,7 @@
 
 - **GordenPPTSkill**（[GordenSun/GordenPPTSkill](https://github.com/GordenSun/GordenPPTSkill)，MIT）——本项目的契约格式与构建思路源自它的工程实践：
   - `detail.json` 契约格式（slot 语义/容量/NO-EDIT 保护/联动规则）——我们的探查契约沿用其字段设计
-  - run 级文字替换 + 出框检测的思路（`scripts/build-pptx.py` 独立实现，非代码复制）
+  - run 级文字替换 + 出框检测的思路（`src/primitives/ppt/doc-store.ts` 独立实现，非代码复制）
   - "选页 + 换字 + 校验"的工作流范式
   - 其内置模板（非商用授权）已从本仓库剔除——本仓库不带任何模板，模板库走生态层（用户自带/社区贡献）
 

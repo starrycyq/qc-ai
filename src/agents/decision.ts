@@ -19,7 +19,7 @@
 import fs from 'fs';
 import path from 'path';
 import OpenAI from 'openai';
-import { ProxyAgent, setGlobalDispatcher } from 'undici';
+import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
 import { logger } from '../utils/logger';
 import {
     rewriteDocWithMemory,
@@ -31,7 +31,10 @@ import {
 
 // 代理配置（LLM 调用走系统代理）
 const PROXY = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy || '';
-if (PROXY) setGlobalDispatcher(new ProxyAgent(PROXY));
+if (PROXY) {
+    process.env.NO_PROXY = process.env.NO_PROXY ? `${process.env.NO_PROXY},localhost,127.0.0.1,::1` : 'localhost,127.0.0.1,::1';
+    setGlobalDispatcher(new EnvHttpProxyAgent());
+}
 
 function llmConfig(): { base: string; key: string; model: string } {
     const envBase = process.env.PPT_LLM_BASE_URL || '';

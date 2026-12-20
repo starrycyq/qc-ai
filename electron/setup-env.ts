@@ -5,6 +5,5 @@ if (process.env.APPDATA) {
 } else if (process.env.HOME) {
     process.env.QC_DATA_DIR = process.env.HOME + '/.config/QC';
 }
-// 注意：不删除代理环境变量。Python urllib 的 getproxies() 在 Windows 上
-// 合并注册表和环境变量——删掉环境变量后只剩 all 键，HTTPS 连接不走代理会超时。
-// Node.js 后端不直连国际站 API（LLM 调用走 Python），保留代理变量无副作用。
+// 注意：保留代理环境变量。Node.js 的 undici ProxyAgent 读取 HTTPS_PROXY/HTTP_PROXY
+// 走系统代理（LLM 调用需要），删掉会导致国际站 API 连接超时。

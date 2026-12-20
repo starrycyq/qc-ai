@@ -1,5 +1,5 @@
 /**
- * QC v2.3.0 - 主入口
+ * QC v2.4.9 - 主入口
  */
 
 import 'dotenv/config';
@@ -197,7 +197,7 @@ const handleValidationErrors = (req: Request, res: Response, next: NextFunction)
 
 // ===== 页面路由 =====
 app.get('/health', (_req: Request, res: Response) => {
-    const health: HealthCheckResponse = { status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime(), memory: process.memoryUsage(), version: '2.4.0', environment: NODE_ENV, platform: process.platform };
+    const health: HealthCheckResponse = { status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime(), memory: process.memoryUsage(), version: '2.4.9', environment: NODE_ENV, platform: process.platform };
     res.json(health);
 });
 

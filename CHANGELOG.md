@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-20 · 纯 Node.js 重写（去除 Python 依赖）
+
+- 全部 Python 脚本（`scripts/{probe,build,doc-store}.py` 九个）已删除，迁移为 `src/primitives/ppt/doc-store.ts`（纯 Node.js）
+- 文档探查/构建：docx/pptx 用 jszip+cheerio 解析 OOXML，xlsx 用 exceljs，pdf 用 pdf-lib（PDF 改写暂不支持精确定位，明确报错不静默）
+- LLM 调用：Python urllib → Node.js openai SDK + undici ProxyAgent（走系统代理）
+- 打包版不再需要系统安装 Python 或任何 Python 库
+- 修复子智能体审查发现的 probe/build bug：docx 属性转义、pptx 字号/shape_id 读取、slide 数字排序、xlsx sheet 索引/合并区域解析
+- 测试迁移到纯 Node.js（docx npm 包造测试文档，exceljs/pdf-lib 造 xlsx/pdf）
+
 ## 2026-12-18 · 开源准备（剔除模板、脚本归位、致谢）
 
 ### 剔除的素材（版权/体积原因，仓库不带任何模板）

@@ -18,13 +18,14 @@ import * as cheerio from 'cheerio';
 import ExcelJS from 'exceljs';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import OpenAI from 'openai';
-import { ProxyAgent, setGlobalDispatcher } from 'undici';
+import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
 import { logger } from '../../utils/logger';
 
-// ===== 代理配置（LLM 调用走系统代理）=====
+// ===== 代理配置（LLM 调用走系统代理；localhost 不走代理）=====
 const PROXY = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy || '';
 if (PROXY) {
-    setGlobalDispatcher(new ProxyAgent(PROXY));
+    process.env.NO_PROXY = process.env.NO_PROXY ? `${process.env.NO_PROXY},localhost,127.0.0.1,::1` : 'localhost,127.0.0.1,::1';
+    setGlobalDispatcher(new EnvHttpProxyAgent());
 }
 
 // ===== LLM 配置 =====
@@ -57,7 +58,7 @@ function llmConfig(): { base: string; key: string; model: string } {
 export async function llmCall(systemPrompt: string, userPrompt: string): Promise<any> {
     const { base, key, model } = llmConfig();
     if (!key) throw new Error('LLM 配置缺失：设 PPT_LLM_API_KEY 环境变量，或在 data/config.json 配置 apiKey');
-    const client = new OpenAI({ apiKey: key, baseURL: base, timeout: 120000 });
+    const client = new OpenAI({ apiKey: key, baseURL: base, timeout: 300000, maxRetries: 0 });
     const content = await retryLlm(client, model, systemPrompt, userPrompt);
     const m = content.match(/\{[\s\S]*\}/);
     if (!m) throw new Error(`LLM 输出无法解析为 JSON: ${content.slice(0, 100)}`);
@@ -181,12 +182,12 @@ async function probeDocx(docPath: string): Promise<any> {
             if (t) {
                 addr = { kind: 'paragraph', index: pIdx, run: rIdx };
                 const $rPr = $(rEl).find('w\\:rPr > w\\:sz');
-                if ($rPr.length) fontSize = parseInt($rPr.attr('w\\:val') || '0', 10) / 2;
+                if ($rPr.length) fontSize = parseInt($rPr.attr('w:val') || '0', 10) / 2;
             }
         });
         if (!addr) return;
         const $style = $p.find('w\\:pPr > w\\:pStyle');
-        const styleName = ($style.attr('w\\:val') || '').toLowerCase();
+        const styleName = ($style.attr('w:val') || '').toLowerCase();
         const isTitle = styleName.includes('heading') || styleName.includes('title') || fontSize >= 18;
         addSlot(isTitle ? 'title' : 'body', addr, text, fontSize);
     });
@@ -217,7 +218,8 @@ async function probeDocx(docPath: string): Promise<any> {
 /** pptx 探查：解压 ppt/slides/slideN.xml，解析形状文本 */
 async function probePptx(docPath: string): Promise<any> {
     const zip = await JSZip.loadAsync(fs.readFileSync(docPath));
-    const slideFiles = Object.keys(zip.files).filter(f => /^ppt\/slides\/slide\d+\.xml$/.test(f)).sort();
+    const slideFiles = Object.keys(zip.files).filter(f => /^ppt\/slides\/slide\d+\.xml$/.test(f))
+        .sort((a, b) => parseInt(a.match(/slide(\d+)/)![1], 10) - parseInt(b.match(/slide(\d+)/)![1], 10));
     const pages: any[] = [];
 
     for (let num = 0; num < slideFiles.length; num++) {
@@ -253,9 +255,14 @@ async function probePptx(docPath: string): Promise<any> {
                     if (addr) return;
                     const t = $(rEl).find('a\\:t').text().trim();
                     if (t) {
-                        addr = { shape_id: $sp.attr('id') || '', paragraph: pIdx, run: rIdx };
-                        const $sz = $(rEl).find('a\\:rPr > a\\:sz');
-                        if ($sz.length) fontPt = parseInt($sz.attr('val') || '0', 10) / 100;
+                        // shape_id 在 p:nvSpPr/p:cNvPr/@id（p:sp 上没有 id）
+                        const $cNvPr = $sp.find('p\\:nvSpPr > p\\:cNvPr');
+                        const shapeId = $cNvPr.attr('id') || $sp.attr('id') || '';
+                        addr = { shape_id: shapeId, slide: num + 1, paragraph: pIdx, run: rIdx };
+                        // 字号是 a:rPr 的属性（<a:rPr sz="4600">），不是子元素
+                        const $rPr = $(rEl).find('a\\:rPr');
+                        const szAttr = $rPr.attr('sz') || '';
+                        if (szAttr) fontPt = parseInt(szAttr, 10) / 100;
                     }
                 });
                 if (!addr) return;
@@ -304,8 +311,21 @@ async function probeXlsx(docPath: string): Promise<any> {
                 const fontSize = cell.font?.size || 0;
                 const isBold = !!cell.font?.bold;
                 const isMerged = merged.some((m: any) => {
-                    const [minR, minC, maxR, maxC] = String(m).split(':')[0].split(' ')[0].split(/\D/).map(Number);
-                    return rNum >= minR && rNum <= maxR && cNum >= minC && cNum <= maxC;
+                    // ExcelJS merges 形如 "C5:E6" → 解析行列号
+                    const parts = String(m).split(':');
+                    const start = parts[0];
+                    const end = parts[1] || parts[0];
+                    const startCol = start.replace(/\d/g, '');
+                    const startRow = parseInt(start.replace(/\D/g, ''), 10);
+                    const endCol = end.replace(/\d/g, '');
+                    const endRow = parseInt(end.replace(/\D/g, ''), 10);
+                    const colToNum = (s: string) => {
+                        let n = 0;
+                        for (const ch of s) n = n * 26 + (ch.charCodeAt(0) - 64);
+                        return n;
+                    };
+                    const minC = colToNum(startCol), maxC = colToNum(endCol);
+                    return rNum >= startRow && rNum <= endRow && cNum >= minC && cNum <= maxC;
                 });
                 const isDecor = /^\d{1,2}%?$|^\d{1,2}$|^%$/.test(text);
                 const isTitle = isHeader || isBold || fontSize >= 14 || isMerged;
@@ -368,16 +388,16 @@ async function probePdf(docPath: string): Promise<any> {
 
 // ===== 构建（build）=====
 /** 按扩展名分发构建（导出供 template-engine 用） */
-export async function buildDoc(templatePath: string, editsPath: string, outPath: string, contract: any): Promise<void> {
+export async function buildDoc(templatePath: string, editsPath: string, outPath: string, contract: any): Promise<{ replaced: number }> {
     const ext = templatePath.toLowerCase().split('.').pop() || 'pptx';
-    if (ext === 'docx') await buildDocx(templatePath, editsPath, outPath, contract);
-    else if (ext === 'xlsx') await buildXlsx(templatePath, editsPath, outPath, contract);
-    else if (ext === 'pdf') await buildPdf(templatePath, editsPath, outPath, contract);
-    else await buildPptx(templatePath, editsPath, outPath, contract);
+    if (ext === 'docx') return buildDocx(templatePath, editsPath, outPath, contract);
+    else if (ext === 'xlsx') return buildXlsx(templatePath, editsPath, outPath, contract);
+    else if (ext === 'pdf') return buildPdf(templatePath, editsPath, outPath, contract);
+    else return buildPptx(templatePath, editsPath, outPath, contract);
 }
 
 /** docx 构建：解压 → 替换 <w:t> 文本 → 重新打包 */
-async function buildDocx(templatePath: string, editsPath: string, outPath: string, contract: any): Promise<void> {
+async function buildDocx(templatePath: string, editsPath: string, outPath: string, contract: any): Promise<{ replaced: number }> {
     const edits = JSON.parse(fs.readFileSync(editsPath, 'utf-8'));
     const addrMap: Record<string, any> = {};
     for (const p of contract.pages) for (const s of p.text_slots) addrMap[s.slot_id] = s.address;
@@ -426,27 +446,35 @@ async function buildDocx(templatePath: string, editsPath: string, outPath: strin
     const buf = await zip.generateAsync({ type: 'nodebuffer' });
     fs.writeFileSync(outPath, buf);
     logger.info(`docx build: ${replaced} edits -> ${outPath}`);
+    return { replaced };
 }
 
 /** pptx 构建：解压 → 替换 <a:t> 文本 → 重新打包 */
-async function buildPptx(templatePath: string, editsPath: string, outPath: string, contract: any): Promise<void> {
+async function buildPptx(templatePath: string, editsPath: string, outPath: string, contract: any): Promise<{ replaced: number }> {
     const edits = JSON.parse(fs.readFileSync(editsPath, 'utf-8'));
     const addrMap: Record<string, any> = {};
     for (const p of contract.pages) for (const s of p.text_slots) addrMap[s.slot_id] = s.address;
 
     const zip = await JSZip.loadAsync(fs.readFileSync(templatePath));
-    const slideFiles = Object.keys(zip.files).filter(f => /^ppt\/slides\/slide\d+\.xml$/.test(f)).sort();
+    const slideFiles = Object.keys(zip.files).filter(f => /^ppt\/slides\/slide\d+\.xml$/.test(f))
+        .sort((a, b) => parseInt(a.match(/slide(\d+)/)![1], 10) - parseInt(b.match(/slide(\d+)/)![1], 10));
     let replaced = 0;
 
     for (const e of edits.edits || []) {
         const addr = addrMap[e.slot_id];
         if (!addr) { logger.warn(`pptx build: slot ${e.slot_id} 不在契约`); continue; }
-        if (!slideFiles[addr.paragraph]) continue; // 简化：按 slide 定位
-        const xml = await zip.files[slideFiles[addr.paragraph]]!.async('string');
+        const slideIdx = (addr.slide || 1) - 1;
+        if (!slideFiles[slideIdx]) continue;
+        const xml = await zip.files[slideFiles[slideIdx]]!.async('string');
         const $ = cheerio.load(xml, { xmlMode: true, decodeEntities: false });
-        // 按 shape_id 定位形状
-        const $sp = $(`p\\:sp[id="${addr.shape_id}"]`);
-        if (!$sp.length) continue;
+        // 按 cNvPr id 定位形状（id 在 p:nvSpPr/p:cNvPr 上）
+        let $sp: any = null;
+        $('p\\:sp').each((_, spEl) => {
+            if ($sp) return;
+            const id = $(spEl).find('p\\:nvSpPr > p\\:cNvPr').attr('id');
+            if (id === addr.shape_id) $sp = $(spEl);
+        });
+        if (!$sp || !$sp.length) { logger.warn(`pptx build: shape ${addr.shape_id} 未找到`); continue; }
         const $p = $sp.find('a\\:p').eq(addr.paragraph);
         const $runs = $p.find('a\\:r');
         let firstFilled = false;
@@ -458,17 +486,18 @@ async function buildPptx(templatePath: string, editsPath: string, outPath: strin
             else if (txt.trim() && firstFilled) { $t.text(''); }
         });
         if (!firstFilled) $runs.first().find('a\\:t').text(e.new_text);
-        zip.file(slideFiles[addr.paragraph], $.xml());
+        zip.file(slideFiles[slideIdx], $.xml());
         replaced++;
     }
 
     const buf = await zip.generateAsync({ type: 'nodebuffer' });
     fs.writeFileSync(outPath, buf);
     logger.info(`pptx build: ${replaced} edits -> ${outPath}`);
+    return { replaced };
 }
 
 /** xlsx 构建：exceljs 读 → 改单元格 → 写 */
-async function buildXlsx(templatePath: string, editsPath: string, outPath: string, contract: any): Promise<void> {
+async function buildXlsx(templatePath: string, editsPath: string, outPath: string, contract: any): Promise<{ replaced: number }> {
     const edits = JSON.parse(fs.readFileSync(editsPath, 'utf-8'));
     const addrMap: Record<string, any> = {};
     for (const p of contract.pages) for (const s of p.text_slots) addrMap[s.slot_id] = s.address;
@@ -480,7 +509,7 @@ async function buildXlsx(templatePath: string, editsPath: string, outPath: strin
     for (const e of edits.edits || []) {
         const addr = addrMap[e.slot_id];
         if (!addr) continue;
-        const ws = wb.getWorksheet(addr.sheet + 1);
+        const ws = wb.getWorksheet(addr.sheet);
         if (!ws) continue;
         ws.getCell(addr.row + 1, addr.col + 1).value = e.new_text;
         replaced++;
@@ -488,14 +517,14 @@ async function buildXlsx(templatePath: string, editsPath: string, outPath: strin
 
     await wb.xlsx.writeFile(outPath);
     logger.info(`xlsx build: ${replaced} edits -> ${outPath}`);
+    return { replaced };
 }
 
-/** pdf 构建：pdf-lib 简化（页面级文本替换受限） */
-async function buildPdf(templatePath: string, editsPath: string, outPath: string, contract: any): Promise<void> {
+/** pdf 构建：pdf-lib 不支持精确定位文本替换 */
+async function buildPdf(templatePath: string, editsPath: string, outPath: string, contract: any): Promise<{ replaced: number }> {
     // pdf-lib 无文本搜索/替换 API，PDF 改写能力受限
-    // 简化：复制原文件（不改写），提示用户 PDF 改写暂不支持精确定位
-    fs.copyFileSync(templatePath, outPath);
-    logger.warn('pdf build: pdf-lib 不支持精确定位文本替换，复制原文件');
+    // 明确报错，不静默复制原文件（版本链不能说谎）
+    throw new Error('PDF 改写暂不支持精确定位文本替换（pdf-lib 无文本搜索 API）');
 }
 
 // ===== 命令 =====
@@ -551,10 +580,23 @@ export async function rewriteDocWithMemory(docId: string, brief: string, convers
                 return `  slide${e.slide}/${e.slot_id}: 「${old}」→「${e.new_text?.slice(0, 24)}」`;
             });
             stateCtx = `\n\n上一版（v${curV}）相对再上一版的改动：\n${diffLines.join('\n')}`;
+        } else {
+            // 回滚快照分支：告知 LLM 当前版是回滚结果
+            const m = /回滚到 v(\d+)/.exec(cur.note || '');
+            const target = m ? `v${m[1]}` : (cur.note || '未知');
+            stateCtx = `\n\n当前版本 v${curV} 是回滚快照（内容来自 ${target}），基于它继续改写。`;
         }
 
+        // 记忆上下文（对话历史里的长期记忆检索结果）
+        let memoryCtx = '';
+        const historyText = (conversationHistory || [])
+            .filter((m: any) => m.role === 'user' || m.role === 'assistant')
+            .map((m: any) => m.content)
+            .join('\n');
+        if (historyText) memoryCtx = `\n\n对话历史（供参考）：\n${historyText.slice(0, 2000)}`;
+
         const systemPrompt = `你是 PPT 定向改写专家。根据契约 detail.json 生成 edits.json。
-当前文档版本：v${curV}。${stateCtx}
+当前文档版本：v${curV}。${stateCtx}${memoryCtx}
 规则：
 1. 只输出 JSON：{"edits": [{"slide": N, "slot_id": "...", "new_text": "..."}]}
 2. 只能编辑 editable=true 的 slot；editable=false 绝对不动
@@ -588,7 +630,11 @@ ${brief}
         const editsJson = path.join(d, `edits-v${newV}.json`);
         fs.writeFileSync(editsJson, JSON.stringify(edits), 'utf-8');
 
-        await buildDoc(path.join(d, 'versions', `v${curV}.${ext}`), editsJson, newFile, contract);
+        const buildResult = await buildDoc(path.join(d, 'versions', `v${curV}.${ext}`), editsJson, newFile, contract);
+        // 构建校验：0 处替换视为失败（防止静默产出原文件副本）
+        if (buildResult.replaced === 0) {
+            throw new Error(`构建未产生任何替换（${ext}），检查契约 address 与 edits 是否匹配`);
+        }
 
         meta.versions.push({ version: newV, file: `v${newV}.${ext}`, time: new Date().toISOString(), note: brief.split('\n')[0].slice(0, 30), edits: edits.edits });
         // 刷新契约 current_text
@@ -671,21 +717,23 @@ export async function listDocVersions(docId: string): Promise<string> {
     return lines.join('\n');
 }
 
-/** 注册进长期记忆 */
+/** 注册进长期记忆（保留已有 summaries/user_preferences，不抹掉记住的事实） */
 function registerInMemory(docId: string, name: string, description: string): void {
     const mp = memoryPath();
-    let registry: any[] = [];
+    let mem: any = { summaries: [], user_preferences: {}, file_registry: [] };
     if (fs.existsSync(mp)) {
-        try { registry = JSON.parse(fs.readFileSync(mp, 'utf-8')).file_registry || []; } catch { /* ignore */ }
+        try { mem = JSON.parse(fs.readFileSync(mp, 'utf-8')); } catch { /* ignore */ }
     }
+    const registry = mem.file_registry || [];
     const entry = registry.find((r: any) => r.doc_id === docId);
     if (entry) {
         entry.description = description;
     } else {
         registry.push({ doc_id: docId, name, description, path: `user-docs/${docId}`, created_at: new Date().toISOString(), type: 'pptx' });
     }
+    mem.file_registry = registry;
     fs.mkdirSync(path.dirname(mp), { recursive: true });
-    fs.writeFileSync(mp, JSON.stringify({ summaries: [], user_preferences: {}, file_registry: registry }, null, 1), 'utf-8');
+    fs.writeFileSync(mp, JSON.stringify(mem, null, 1), 'utf-8');
 }
 
 /** 列出留存文档 */

@@ -5,7 +5,7 @@
 import { Router, Request, Response } from 'express';
 import { body } from 'express-validator';
 import OpenAI from 'openai';
-import { ProxyAgent, setGlobalDispatcher } from 'undici';
+import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
 import { localOnlyMiddleware, handleValidationErrors } from '../utils/middleware';
 import { getConfig, saveConfig } from '../utils/store';
 import { logger } from '../utils/logger';
@@ -13,9 +13,12 @@ import { broadcastSSE } from '../utils/sse';
 
 const router = Router();
 
-// 代理配置（测试连接走系统代理）
+// 代理配置（测试连接走系统代理；localhost 不走代理）
 const PROXY = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy || '';
-if (PROXY) setGlobalDispatcher(new ProxyAgent(PROXY));
+if (PROXY) {
+    process.env.NO_PROXY = process.env.NO_PROXY ? `${process.env.NO_PROXY},localhost,127.0.0.1,::1` : 'localhost,127.0.0.1,::1';
+    setGlobalDispatcher(new EnvHttpProxyAgent());
+}
 
 const configValidation = [
     body('model').optional().trim().isLength({ max: 100 }),

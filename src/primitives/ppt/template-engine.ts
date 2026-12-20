@@ -43,7 +43,7 @@ export interface TemplateBuildResult {
 }
 
 // 重新导出（decision.ts 从本模块导入文档操作函数）
-export { storeUploadedDoc, rewriteDocWithMemory, rollbackDoc, rememberFact };
+export { storeUploadedDoc, rewriteDocWithMemory, rollbackDoc, rememberFact, listTemplates };
 
 /** 校验 edits：槽位存在 / 未动装饰槽 */
 function validateEdits(edits: any, contract: any): string[] {
