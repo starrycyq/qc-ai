@@ -447,7 +447,8 @@ app.get('/api/tasks', localOnlyMiddleware, (_req: Request, res: Response) => {
 // ===== 留存文档列表（移动端文档面板用）=====
 app.get('/api/docs', async (_req: Request, res: Response) => {
     try {
-        const docsDir = path.join(process.cwd(), 'user-docs');
+        const { DOCS_ROOT } = await import('./primitives/ppt/doc-store');
+        const docsDir = DOCS_ROOT;
         const docs: Array<{ doc_id: string; name: string; current_version: number; versions: Array<{ version: number; note: string; time: string }> }> = [];
         if (fs.existsSync(docsDir)) {
             for (const entry of fs.readdirSync(docsDir, { withFileTypes: true })) {
