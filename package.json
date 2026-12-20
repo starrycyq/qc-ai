@@ -1,6 +1,6 @@
 {
     "name": "qc",
-    "version": "2.5.0",
+    "version": "2.5.1",
     "description": "跨端自治AI执行体 - Electron + Node.js + Vue 3",
     "license": "MIT",
     "main": "dist/main.js",
