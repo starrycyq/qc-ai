@@ -115,3 +115,44 @@ describe('decision 工具路由分支', () => {
         expect(body.reply).toBeTruthy();
     });
 });
+
+describe('decision > LLM 输出异常兜底', () => {
+    test('LLM 返回非 JSON 文本 → 兜底回复', async () => {
+        mockCreate.mockResolvedValue({
+            choices: [{ message: { content: '我不是 JSON，我是一段普通对话' } }],
+        });
+        const res = await fetch(`${server.baseUrl}/api/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: '随便聊聊' }),
+        });
+        const body = await res.json();
+        expect(body.reply).toContain('抱歉');
+    });
+
+    test('LLM 返回畸形 JSON → 兜底回复', async () => {
+        mockCreate.mockResolvedValue({
+            choices: [{ message: { content: '{"tool": "doc_upload", "params": ' } }], // 截断的 JSON
+        });
+        const res = await fetch(`${server.baseUrl}/api/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: '上传文件' }),
+        });
+        const body = await res.json();
+        expect(body.reply).toContain('抱歉');
+    });
+
+    test('LLM 返回空内容 → 兜底回复', async () => {
+        mockCreate.mockResolvedValue({
+            choices: [{ message: { content: '' } }],
+        });
+        const res = await fetch(`${server.baseUrl}/api/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: '你好' }),
+        });
+        const body = await res.json();
+        expect(body.reply).toContain('抱歉');
+    });
+});
